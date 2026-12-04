@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocp-peer-team"
+version = "0.1.0"
+description = "Peer teams of native Claude Code and OpenCode sessions"
+requires-python = ">=3.9"
+readme = "README.md"
+
+[project.scripts]
+ocp = "ocp:main"
+
+[tool.setuptools]
+py-modules = ["ocp", "ocp_tasks", "ocp_messages"]
