@@ -1,18 +1,20 @@
 # OCP
 
-Claude Code 和 OpenCode 各在自己的原生终端工作，可以直接找队友，也可以认领同一张任务板上的工作。没有固定队长。
+[简体中文](README.zh-CN.md)
 
-## 让 Agent 帮你配置
+Run Claude Code and OpenCode as peers. Each works in its own native terminal, can ask the other for help, and can claim work from a shared task board. You can join either session at any time.
 
-在你要工作的项目里，把这句话发给 **Claude Code 或 OpenCode**：
+## Let your agent set it up
 
-> 请按 https://github.com/Peter00796/OCP 的 README 为当前项目配置 OCP：把仓库克隆到临时目录，从那里运行 `python3 scripts/install-skills.py "目标项目的绝对路径"`，再按对应 skill 安装缺少的依赖、初始化任务板。先不要启动团队。
+Open **Claude Code or OpenCode** in the project you want to work on and paste:
 
-直接在 OCP 仓库里使用时无需复制。配置后，[Claude Code](.claude/skills/ocp-team/SKILL.md) 输入 `/ocp-team`，[OpenCode](.opencode/skills/ocp-team/SKILL.md) 输入 `@ocp-team`，例如「帮我开一个队友，独立审查当前分支」。
+> Set up OCP for this project using https://github.com/Peter00796/OCP. Clone OCP into a temporary directory and run `python3 scripts/install-skills.py "/absolute/path/to/my/project"` from that clone, using this project's actual path. Follow your client's skill to install missing dependencies and initialize the task board. Don't start the team yet.
 
-## 安装（macOS）
+If you're working in the OCP repository itself, the skills are already in place. Use `/ocp-team` in [Claude Code](.claude/skills/ocp-team/SKILL.md) or `@ocp-team` in [OpenCode](.opencode/skills/ocp-team/SKILL.md). For example: “Start a teammate and ask them to review my branch independently.”
 
-先确认 `claude` 和 `opencode` 都能独立对话（实测 Claude Code 2.1.336、OpenCode 2.4.4），然后安装：
+## Manual install (macOS)
+
+First check that `claude` and `opencode` can each run a conversation. OCP has been tested with Claude Code 2.1.336 and OpenCode 2.4.4.
 
 ```bash
 brew install tmux beads dolt uv
@@ -20,49 +22,49 @@ uv tool install 'hcom==0.7.31'
 uv tool install git+https://github.com/Peter00796/OCP.git
 ```
 
-## 启动和查看
+## Start a team
 
 ```bash
 cd /path/to/your/project
-ocp task init             # 每个项目一次，使用本机 Beads 任务库
-ocp start                 # claude-1 + opencode-1，各自一个 tmux 会话
-ocp status                # 看终端是否存在，以及成员是否已在 hcom 上线
-ocp attach claude-1        # 进入 Claude 原生界面
-ocp attach opencode-1      # 在另一个终端进入 OpenCode
+ocp task init              # Initialize the local Beads board once per project
+ocp start                  # Start claude-1 and opencode-1 in separate tmux sessions
+ocp status                 # Check the terminals and the hcom roster
+ocp attach claude-1        # Join Claude Code
+ocp attach opencode-1      # Join OpenCode from a second terminal
 ```
 
-首次启动时，在各自界面处理信任、登录或工具权限提示。`Ctrl-b d` 离开 tmux，成员继续运行；`ocp attach` 回到同一个会话。要结束成员，在它的原生界面正常退出。
+On first launch, handle any sign-in, trust, or permission prompts in the relevant session. Press `Ctrl-b` then `d` to detach without stopping the agent. Use `ocp attach` with the same member name to return, or exit the native client to stop that member.
 
-等两端都上线后，在**任意一侧**交代目标即可，例如：「请另一位队友独立检查测试入口，把发现直接发回给你；不要改文件。」也可以在项目终端发送：
+Once both members are online, give the goal to either one. For example: “Ask your teammate to find out how to run the tests and report back. Don't edit any files.” You can also send a request from your project terminal:
 
 ```bash
-ocp send opencode-1 '请检查测试入口，直接告诉 claude-1 怎么运行。'
-ocp messages --follow      # 查看团队来往消息和给你的回复，Ctrl-C 退出
+ocp send opencode-1 'Find out how to run the tests and tell claude-1 directly.'
+ocp messages --follow      # Watch requests and replies; Ctrl-C to stop watching
 ```
 
-## 共享任务与扩容
+## Share tasks and add teammates
 
 ```bash
-build=$(ocp task add '实现数据导入')
-ocp task add '审查并测试数据导入' --after "$build"
-ocp task ready            # 未分配、前置任务已完成的工作
-ocp task list             # 包含已认领和已完成的任务
+build=$(ocp task add 'Implement data import')
+ocp task add 'Review and test data import' --after "$build"
+ocp task ready             # Unassigned tasks with no unfinished prerequisites
+ocp task list              # Includes claimed and completed tasks
 ```
 
-成员在自己的会话里运行 `ocp task claim ID`，完成后运行 `ocp task done ID --reason '提交号或验证结果'`。创建或完成任务会通知在线队友；离线时任务仍保存在项目中，重新启动后检查任务板。
+A member runs `ocp task claim ID` before starting and `ocp task done ID --reason 'commit or test result'` when finished. Adding or completing a task notifies online peers. The board persists when members are offline.
 
-并行写代码可从第一次启动就用 `ocp start --claude 2 --opencode 2 --worktrees`：每位成员有独立 Git 分支和工作树，共享任务板。需要仓库已有提交；未提交改动不会复制到新工作树。再次 `start` 只补缺少的成员，不会搬动现有会话。进程退出后再 `start` 是新对话，不是恢复聊天历史。
+For parallel edits, use `ocp start --claude 2 --opencode 2 --worktrees` on the first launch. Each member gets its own Git branch and worktree but shares the board. The repository needs at least one commit; uncommitted edits are not copied. Repeating `start` adds missing members without moving live sessions. Starting a member after its process exits opens a new conversation.
 
-## 两位队友怎样协作
+## How the team works
 
 ```mermaid
 flowchart TB
-    U([你]) -->|ocp attach claude-1| C[Claude Code 原生会话]
-    U -->|ocp attach opencode-1| O[OpenCode 原生会话]
-    C <-->|hcom：直接提问、唤醒和回复| O
-    C -->|认领任务、提交结果| B[(Beads 共享任务板)]
-    O -->|认领任务、提交结果| B
-    B -->|前置任务完成| R[后续任务可认领]
+    U([You]) -->|ocp attach claude-1| C[Claude Code session]
+    U -->|ocp attach opencode-1| O[OpenCode session]
+    C <-->|hcom: ask, wake, and reply| O
+    C -->|Claim work and record results| B[(Shared Beads board)]
+    O -->|Claim work and record results| B
+    B -->|Prerequisites complete| R[Follow-up task ready to claim]
 ```
 
-例如：你让 Claude 实现导入功能，再请 OpenCode 审查。实现过程中双方可以直接提问；Claude 记录提交号并完成任务后，OpenCode 就可以认领审查任务并回传结果。
+For example, Claude implements the importer and records the commit. OpenCode can ask questions along the way, then claim the review task once the implementation task closes and send its findings directly to Claude.
