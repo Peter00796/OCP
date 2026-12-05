@@ -1,0 +1,29 @@
+---
+name: ocp-team
+description: 在当前项目配置 OCP，让 Claude Code 和 OpenCode 用各自的原生会话协作。用户发来 OCP 仓库要求配置、要开一个 OpenCode 队友、跨会话审查代码或认领共享任务时使用。
+---
+
+# 从 Claude Code 使用 OCP
+
+## 首次配置
+
+1. 确定用户要工作的项目目录。OCP 仓库只是安装来源，除非用户要开发 OCP 本身。若用户只要求配置，不启动收费的模型会话。
+2. 在 macOS 检查 `git`、`tmux`、`bd`、`dolt`、`uv`、`hcom`、`ocp`、`claude` 和 `opencode` 是否在 PATH。Homebrew 包名是 `beads`（命令是 `bd`）；缺什么装什么。用 `uv tool install 'hcom==0.7.31'` 安装已验证的通信版本，用 `uv tool install git+https://github.com/Peter00796/OCP.git` 安装 OCP。若已装了其他版本的 hcom，不静默替换。检查 `ocp --help` 有 `start`、`send`、`task`；若 CLI 未登录，让用户在原生界面登录。
+3. 如果目标项目还缺任一端的 skill，从 OCP checkout 执行 `python3 scripts/install-skills.py "$PROJECT"`（`PROJECT` 是目标项目的绝对路径）。在目标项目执行 `ocp --project "$PROJECT" task init`；已有不兼容的 Beads 库时保留它，报告错误。不要写全局 MCP 或放宽权限。
+
+## 找 OpenCode 队友
+
+在目标项目执行下面的命令。未通过 OCP 启动的 Claude 对话可以建队，但不会变成 `claude-1`。要在原生 Claude 会话中持续接收队友来信，告诉用户在终端执行 `ocp attach claude-1`；不要在非交互式工具里 attach。
+
+```sh
+ocp start                       # 首次建队：Claude 和 OpenCode 各一名
+ocp status                      # 查终端和 hcom 名单；只有终端不代表已上线
+ocp send opencode-1 '请独立审查当前改动，把最值得修的一处和依据发回来。'
+ocp messages                    # 最近消息；用实际回复确认对方已处理
+```
+
+只在用户要开新队友时扩容。例如已有 `opencode-1`，再开一名用 `ocp start --claude 0 --opencode 2`；数字是目标数量，重跑不会再开第三名。若双方要并行改代码，首次启动时加 `--worktrees`（需要已有 Git 提交）。彼此通过提交号共享变更，未提交文件不会出现在对方工作树。
+
+收到队友的请求，用 hcom 按原消息的发送者和事件 ID 回复：`hcom send @发送者 --intent ack --reply-to 事件ID -- '结果与依据'`。这里用消息中的 hcom 名字；新请求则用 `ocp send` 加成员名。不要对 ack 再回 ack。
+
+需要跟踪的工作用 `ocp task add '任务'` 创建，后续任务用 `--after 前置ID`。成员从 `ocp task ready` 选单，`ocp task claim ID` 成功后再做，最后 `ocp task done ID --reason '提交号或验证结果'`。没有就绪任务就等待；遇到信任或权限提示，让用户在对应会话处理。

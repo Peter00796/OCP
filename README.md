@@ -2,6 +2,14 @@
 
 Claude Code 和 OpenCode 各在自己的原生终端工作，可以直接找队友，也可以认领同一张任务板上的工作。没有固定队长。
 
+## 让 Agent 帮你配置
+
+在你要工作的项目里，把这句话发给 **Claude Code 或 OpenCode**：
+
+> 请按 https://github.com/Peter00796/OCP 的 README 为当前项目配置 OCP：把仓库克隆到临时目录，从那里运行 `python3 scripts/install-skills.py "目标项目的绝对路径"`，再按对应 skill 安装缺少的依赖、初始化任务板。先不要启动团队。
+
+直接在 OCP 仓库里使用时无需复制。配置后，[Claude Code](.claude/skills/ocp-team/SKILL.md) 输入 `/ocp-team`，[OpenCode](.opencode/skills/ocp-team/SKILL.md) 输入 `@ocp-team`，例如「帮我开一个队友，独立审查当前分支」。
+
 ## 安装（macOS）
 
 先确认 `claude` 和 `opencode` 都能独立对话（实测 Claude Code 2.1.336、OpenCode 2.4.4），然后安装：
@@ -44,3 +52,17 @@ ocp task list             # 包含已认领和已完成的任务
 成员在自己的会话里运行 `ocp task claim ID`，完成后运行 `ocp task done ID --reason '提交号或验证结果'`。创建或完成任务会通知在线队友；离线时任务仍保存在项目中，重新启动后检查任务板。
 
 并行写代码可从第一次启动就用 `ocp start --claude 2 --opencode 2 --worktrees`：每位成员有独立 Git 分支和工作树，共享任务板。需要仓库已有提交；未提交改动不会复制到新工作树。再次 `start` 只补缺少的成员，不会搬动现有会话。进程退出后再 `start` 是新对话，不是恢复聊天历史。
+
+## 两位队友怎样协作
+
+```mermaid
+flowchart TB
+    U([你]) -->|ocp attach claude-1| C[Claude Code 原生会话]
+    U -->|ocp attach opencode-1| O[OpenCode 原生会话]
+    C <-->|hcom：直接提问、唤醒和回复| O
+    C -->|认领任务、提交结果| B[(Beads 共享任务板)]
+    O -->|认领任务、提交结果| B
+    B -->|前置任务完成| R[后续任务可认领]
+```
+
+例如：你让 Claude 实现导入功能，再请 OpenCode 审查。实现过程中双方可以直接提问；Claude 记录提交号并完成任务后，OpenCode 就可以认领审查任务并回传结果。
