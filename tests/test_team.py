@@ -71,5 +71,57 @@ class TeamTests(unittest.TestCase):
         self.assertEqual(ocp.launch_directory(self.repo, state, "claude-1", False), path)
 
 
+class ModelTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.state = Path(temp.name)
+
+    def start_args(self, *words):
+        return ocp.parser().parse_args(["start", *words])
+
+    def test_each_new_member_can_have_its_own_model(self):
+        args = self.start_args("--opencode", "2", "--model", "opencode-1=openai/gpt-6.1-sol#high",
+                               "--model", "claude-1=opus")
+        self.assertEqual(ocp.requested_models(args, ["claude-1", "opencode-1", "opencode-2"]),
+                         {"opencode-1": "openai/gpt-6.1-sol#high", "claude-1": "opus"})
+
+    def test_rejects_malformed_or_unrequested_choices(self):
+        for value in ("opencode-1", "opencode-1=gpt-6.1-sol", "opencode-1=a/b c", "other-1=a/b"):
+            with self.subTest(value=value), self.assertRaises(SystemExit), \
+                    patch("sys.stderr"):
+                self.start_args("--model", value)
+        with self.assertRaisesRegex(ValueError, "--opencode 2"):
+            ocp.requested_models(self.start_args("--model", "opencode-2=a/b"),
+                                 ["claude-1", "opencode-1"])
+        with self.assertRaisesRegex(ValueError, "twice"):
+            ocp.requested_models(self.start_args("--model", "claude-1=opus", "--model",
+                                                 "claude-1=sonnet"), ["claude-1"])
+
+    def test_restart_keeps_model_until_reset(self):
+        self.assertEqual(ocp.launch_model(self.state, "opencode-2", "openai/gpt-6.1-sol"),
+                         "openai/gpt-6.1-sol")
+        self.assertEqual(ocp.launch_model(self.state, "opencode-2", None), "openai/gpt-6.1-sol")
+        self.assertIsNone(ocp.launch_model(self.state, "opencode-2", "default"))
+        self.assertIsNone(ocp.launch_model(self.state, "opencode-2", None))
+
+    def test_unknown_opencode_model_is_reported_before_launch(self):
+        listing = subprocess.CompletedProcess([], 0, "openai/gpt-6.1-sol\nanthropic/claude-sonnet-5-5\n", "")
+        with patch("ocp.subprocess.run", return_value=listing):
+            ocp.check_opencode_model(self.state, "openai/gpt-6.1-sol#high")
+            with self.assertRaisesRegex(ValueError, "opencode models"):
+                ocp.check_opencode_model(self.state, "openai/gpt-typo")
+
+    def test_model_is_passed_to_the_native_client(self):
+        env = {"OCP_PROJECT": str(self.state), "HCOM_DIR": str(self.state / "hcom"), "PATH": "/bin"}
+        with patch.dict(os.environ, env, clear=True), patch("ocp.shutil.which", return_value="/bin/hcom"), \
+                patch("ocp.subprocess.run") as run, patch("ocp.running", return_value=True), \
+                patch("ocp.time.sleep"), patch("builtins.print"):
+            run.return_value.returncode = 0
+            ocp.launch("opencode-2", self.state, "openai/gpt-6.1-sol#high")
+            command = run.call_args.args[0]
+            self.assertEqual(command[-2:], ["--model", "openai/gpt-6.1-sol#high"])
+
+
 if __name__ == "__main__":
     unittest.main()

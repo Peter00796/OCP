@@ -53,6 +53,14 @@ ocp task list             # 包含已认领和已完成的任务
 
 成员在自己的会话里运行 `ocp task claim ID`，完成后运行 `ocp task done ID --reason '提交号或验证结果'`。创建或完成任务会通知在线队友；离线时任务仍保存在项目中，重新启动后检查任务板。
 
+要给成员指定模型，在它启动时加 `--model 成员=模型`（可重复）。OpenCode 用 `opencode models` 列出的 ID，可加 `#variant`；Claude Code 可用 `opus`、`sonnet` 等名字：
+
+```bash
+ocp start --opencode 2 --model opencode-1=openai/gpt-6.1-sol#high --model opencode-2=anthropic/claude-sonnet-5-5
+```
+
+OCP 会在启动前检查 OpenCode 模型 ID。重启同一成员时沿用它的模型；用 `成员=default` 恢复默认。已在运行的成员，在它的会话里用 `/models`（OpenCode）或 `/model`（Claude Code）切换。
+
 并行写代码可从第一次启动就用 `ocp start --claude 2 --opencode 2 --worktrees`：每位成员有独立 Git 分支和工作树，共享任务板。需要仓库已有提交；未提交改动不会复制到新工作树。再次 `start` 只补缺少的成员，不会搬动现有会话。进程退出后再 `start` 是新对话，不是恢复聊天历史。
 
 ## 两位队友怎样协作

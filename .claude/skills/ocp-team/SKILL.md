@@ -22,7 +22,7 @@ ocp send opencode-1 '请独立审查当前改动，把最值得修的一处和�
 ocp messages                    # 最近消息；用实际回复确认对方已处理
 ```
 
-只在用户要开新队友时扩容。例如已有 `opencode-1`，再开一名用 `ocp start --claude 0 --opencode 2`；数字是目标数量，重跑不会再开第三名。若双方要并行改代码，首次启动时加 `--worktrees`（需要已有 Git 提交）。彼此通过提交号共享变更，未提交文件不会出现在对方工作树。
+只在用户要开新队友时扩容。例如已有 `opencode-1`，再开一名用 `ocp start --claude 0 --opencode 2`；数字是目标数量，重跑不会再开第三名。用户指定模型时加 `--model 成员=模型`，例如 `ocp start --claude 0 --opencode 2 --model opencode-2=openai/gpt-6.1-sol`。OpenCode 模型 ID 从 `opencode models` 里挑，不确定就列出候选让用户选，不要猜；Claude 成员可用 `opus`、`sonnet`。只对新启动的成员生效，重启时沿用；已运行的成员让用户在其会话里用 `/models` 或 `/model` 切换。若双方要并行改代码，首次启动时加 `--worktrees`（需要已有 Git 提交）。彼此通过提交号共享变更，未提交文件不会出现在对方工作树。
 
 收到队友的请求，用 hcom 按原消息的发送者和事件 ID 回复：`hcom send @发送者 --intent ack --reply-to 事件ID -- '结果与依据'`。这里用消息中的 hcom 名字；新请求则用 `ocp send` 加成员名。不要对 ack 再回 ack。
 

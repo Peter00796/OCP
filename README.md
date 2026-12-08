@@ -53,6 +53,14 @@ ocp task list              # Includes claimed and completed tasks
 
 A member runs `ocp task claim ID` before starting and `ocp task done ID --reason 'commit or test result'` when finished. Adding or completing a task notifies online peers. The board persists when members are offline.
 
+To pick a model per member, add `--model MEMBER=MODEL` (repeatable) when that member starts. OpenCode uses IDs from `opencode models`, optionally with `#variant`; Claude Code accepts names like `opus` or `sonnet`:
+
+```bash
+ocp start --opencode 2 --model opencode-1=openai/gpt-6.1-sol#high --model opencode-2=anthropic/claude-sonnet-5-5
+```
+
+OCP checks OpenCode IDs before launching. The model is kept when that member is restarted; pass `MEMBER=default` to go back to the configured default. To switch a member that's already running, use `/models` (OpenCode) or `/model` (Claude Code) in its session.
+
 For parallel edits, use `ocp start --claude 2 --opencode 2 --worktrees` on the first launch. Each member gets its own Git branch and worktree but shares the board. The repository needs at least one commit; uncommitted edits are not copied. Repeating `start` adds missing members without moving live sessions. Starting a member after its process exits opens a new conversation.
 
 ## How the team works

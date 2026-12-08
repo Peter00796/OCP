@@ -83,6 +83,30 @@ def launch_directory(project, state, member, worktrees):
     return path
 
 
+def launch_model(state, member, requested):
+    # Remember a member's model so restarting the same role keeps it.
+    record = state / (member + ".model")
+    if requested == "default":
+        record.unlink(missing_ok=True)
+        return None
+    if requested:
+        temporary = record.with_suffix(".tmp")
+        temporary.write_text(requested)
+        temporary.replace(record)
+        return requested
+    return record.read_text() if record.exists() else None
+
+
+def check_opencode_model(directory, model):
+    result = subprocess.run(["opencode", "models"], cwd=directory, capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode:
+        raise ValueError(f"Could not list OpenCode models: {result.stderr.strip()}")
+    if model.split("#", 1)[0] not in result.stdout.split():
+        raise ValueError(f"OpenCode model {model} is not available here; "
+                         "pick an ID from `opencode models`")
+
+
 def state_dir(project):
     key = hashlib.sha256(os.fsencode(project)).hexdigest()[:16]
     base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
@@ -105,6 +129,29 @@ def member_name(value):
     if not re.fullmatch(r"(claude|opencode)-[1-9][0-9]*", value):
         raise argparse.ArgumentTypeError("expected a member name, e.g. claude-1 or opencode-2")
     return value
+
+
+def model_choice(value):
+    member, separator, model = value.partition("=")
+    member_name(member)
+    if not separator or not model or model.startswith("-") or any(c.isspace() for c in model):
+        raise argparse.ArgumentTypeError("expected MEMBER=MODEL, e.g. opencode-2=openai/gpt-6.1-sol")
+    if (member.startswith("opencode-") and model != "default"
+            and not re.fullmatch(r"[^/#]+/[^#]+(#[^#]+)?", model)):
+        raise argparse.ArgumentTypeError("OpenCode models are written provider/model[#variant]")
+    return member, model
+
+
+def requested_models(args, members):
+    models = {}
+    for member, model in args.model:
+        if member in models:
+            raise ValueError(f"--model sets {member} twice")
+        if member not in members:
+            tool, number = member.split("-")
+            raise ValueError(f"{member} is not in this start; add --{tool} {number}")
+        models[member] = model
+    return models
 
 
 def count(value):
@@ -135,7 +182,7 @@ def opencode_config():
     return json.dumps(config, separators=(",", ":"))
 
 
-def launch(member, directory):
+def launch(member, directory, model=None):
     tool = member.split("-", 1)[0]
     # tmux may have been started from an older login shell; pass project-specific
     # values and the launcher's PATH explicitly, without changing server globals.
@@ -147,6 +194,10 @@ def launch(member, directory):
     assignments = [arg for key, value in env.items() for arg in ("-e", f"{key}={value}")]
     cmd = [shutil.which("hcom"), tool, "--tag", member, "--terminal", "here",
            "--hcom-prompt", "Join the OCP team as " + member + ". " + TEAM_RULES]
+    if model:
+        # hcom passes this to Claude Code; for OpenCode it switches the session
+        # to the model before the member's first turn.
+        cmd += ["--model", model]
     result = subprocess.run(["tmux", "new-session", "-d", "-s", session_prefix() + member,
                              "-n", member, "-x", "160", "-y", "45", "-c", str(directory),
                              *assignments, *cmd])
@@ -157,7 +208,8 @@ def launch(member, directory):
     if not running(member):
         raise ValueError(f"{member}'s terminal exited during startup. In {directory}, run "
                          f"hcom {tool} --terminal here to see the launcher error.")
-    print(f"{member}: terminal started in {directory} (ocp attach {member})")
+    using = f" using {model}" if model else ""
+    print(f"{member}: terminal started in {directory}{using} (ocp attach {member})")
 
 
 def start(args):
@@ -165,16 +217,25 @@ def start(args):
                for n in range(1, getattr(args, tool) + 1)]
     if not members:
         raise ValueError("select at least one member")
+    models = requested_models(args, members)
     require("tmux", "hcom", *(m.split("-")[0] for m in members))
     project = Path(os.environ["OCP_PROJECT"])
     state = state_dir(project)
     with team_lock(state):
+        planned = []
         for member in members:
             if running(member):
-                print(f"{member}: already running")
+                note = "; model unchanged, use /models in its session" if member in models else ""
+                print(f"{member}: already running{note}", flush=True)
                 continue
             directory = launch_directory(args.cwd, state, member, args.worktrees)
-            launch(member, directory)
+            model = models.get(member)
+            if model and model != "default" and member.startswith("opencode-"):
+                check_opencode_model(directory, model)
+            planned.append((member, directory, model))
+        # Record and launch only after every requested model was accepted.
+        for member, directory, model in planned:
+            launch(member, directory, launch_model(state, member, model))
     return 0
 
 
@@ -213,6 +274,10 @@ def parser():
     sp.add_argument("--claude", type=count, default=1, metavar="N")
     sp.add_argument("--opencode", type=count, default=1, metavar="N")
     sp.add_argument("--worktrees", action="store_true", help="launch in separate Git worktrees")
+    sp.add_argument("--model", type=model_choice, action="append", default=[],
+                    metavar="MEMBER=MODEL",
+                    help="model for a newly started member, kept for restarts; MODEL=default resets "
+                         "(repeatable, e.g. opencode-2=openai/gpt-6.1-sol#high)")
     sp.set_defaults(handler=start)
     subs.add_parser("status", help="show team terminals and hcom roster").set_defaults(handler=status)
     sp = subs.add_parser("attach", help="open a member's native terminal")

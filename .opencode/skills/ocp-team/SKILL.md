@@ -24,7 +24,7 @@ ocp messages                    # 看真实回复，不把发送成功当成已�
 
 普通 OpenCode 会话可以建队，它的历史不会被移进新成员。若用户要在能被队友唤醒的 OpenCode 会话里工作，给出 `ocp attach opencode-1` 让用户在终端打开。无需关闭已有会话。Claude 若停在首次目录信任提示，提示用户进入 `ocp attach claude-1` 处理。
 
-要再开一名 Claude，例如已有 `claude-1` 时用 `ocp start --opencode 0 --claude 2`，再发给 `claude-2`。数量是目标总数；先看状态，复用在线成员。若要并行改代码，从首次启动就选 `--worktrees`，并通过提交号交接。
+要再开一名 Claude，例如已有 `claude-1` 时用 `ocp start --opencode 0 --claude 2`，再发给 `claude-2`。数量是目标总数；先看状态，复用在线成员。用户指定模型时加 `--model 成员=模型`，例如 `--model claude-2=opus` 或 `--model opencode-2=anthropic/claude-sonnet-5-5#high`；OpenCode ID 从 `opencode models` 里挑，拿不准就请用户选。只对新启动的成员生效，重启时沿用；已运行的成员在其会话里用 `/models` 或 `/model` 切换。若要并行改代码，从首次启动就选 `--worktrees`，并通过提交号交接。
 
 成员收到请求，用 `hcom send @发送者 --intent ack --reply-to 事件ID -- '结果与依据'` 回到原消息（发送者用 hcom 消息里的名字）；要主动发起新问题，用 `ocp send`。不用回复 ack。
 
