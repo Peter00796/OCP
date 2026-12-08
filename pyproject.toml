@@ -13,4 +13,4 @@ readme = "README.md"
 ocp = "ocp:main"
 
 [tool.setuptools]
-py-modules = ["ocp", "ocp_tasks", "ocp_messages"]
+py-modules = ["ocp", "ocp_tasks", "ocp_messages", "ocp_guests"]

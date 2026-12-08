@@ -42,6 +42,19 @@ ocp send opencode-1 'Find out how to run the tests and tell claude-1 directly.'
 ocp messages --follow      # Watch requests and replies; Ctrl-C to stop watching
 ```
 
+## Bring in sessions you already have
+
+In any Claude Code or OpenCode session that's already open (not started by OCP), type:
+
+> Join the OCP team by running `ocp join`.
+
+The session joins in place as a guest, named like `claude-g1` or `opencode-g1`. It doesn't restart and keeps its history. You and your teammates reach it with `ocp send claude-g1 '...'`, and it wakes up in its own window. A guest uses `ocp send` to message members and other guests, and claims tasks under its own name. `ocp status` lists guests; `ocp leave` removes one.
+
+- Ask in the session yourself. Claude Code won't join just because another session asked it to.
+- Run it from inside your project, or add `--project /path/to/project` once; the session remembers it.
+- Claude Code needs cross-session messaging (2.1.224 or later, on by default). If the session bypasses permission prompts, Claude asks you to approve each incoming message. After you restart or resume a Claude session, run `ocp join` in it again.
+- OpenCode sessions must run on the normal background service, not `--standalone`.
+
 ## Share tasks and add teammates
 
 ```bash

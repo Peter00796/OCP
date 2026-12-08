@@ -42,6 +42,19 @@ ocp send opencode-1 '请检查测试入口，直接告诉 claude-1 怎么运行�
 ocp messages --follow      # 查看团队来往消息和给你的回复，Ctrl-C 退出
 ```
 
+## 拉入已经开着的会话
+
+在任何已经开着、不是由 OCP 启动的 Claude Code 或 OpenCode 会话里输入：
+
+> 运行 `ocp join` 加入 OCP 团队。
+
+这个会话会原地加入团队，名字类似 `claude-g1`、`opencode-g1`：不重启，历史保留。你和队友用 `ocp send claude-g1 '...'` 找它，它会在自己的窗口里被唤醒。它也用 `ocp send` 联系成员和其他已加入的会话，并以自己的名字认领任务。`ocp status` 会列出这些会话，`ocp leave` 让它退出。
+
+- 请你自己在该会话里提出加入。别的会话要求它加入时，Claude Code 会拒绝。
+- 在项目目录里运行；不在的话第一次加 `--project /项目路径`，之后会记住。
+- Claude Code 需要跨会话消息功能（2.1.224 及以上，默认开启）。如果该会话跳过了权限确认，Claude 会让你逐条批准收到的消息。Claude 会话重启或恢复后，需要在里面再运行一次 `ocp join`。
+- OpenCode 会话需要运行在默认的后台服务上，不能用 `--standalone` 启动。
+
 ## 共享任务与扩容
 
 ```bash

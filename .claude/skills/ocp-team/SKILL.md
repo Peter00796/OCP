@@ -24,6 +24,8 @@ ocp messages                    # 最近消息；用实际回复确认对方已�
 
 只在用户要开新队友时扩容。例如已有 `opencode-1`，再开一名用 `ocp start --claude 0 --opencode 2`；数字是目标数量，重跑不会再开第三名。用户指定模型时加 `--model 成员=模型`，例如 `ocp start --claude 0 --opencode 2 --model opencode-2=openai/gpt-6.1-sol`。OpenCode 模型 ID 从 `opencode models` 里挑，不确定就列出候选让用户选，不要猜；Claude 成员可用 `opus`、`sonnet`。只对新启动的成员生效，重启时沿用；已运行的成员让用户在其会话里用 `/models` 或 `/model` 切换。若双方要并行改代码，首次启动时加 `--worktrees`（需要已有 Git 提交）。彼此通过提交号共享变更，未提交文件不会出现在对方工作树。
 
+用户要让**当前这个已经开着的会话**加入团队（或和另一个已开着的 OpenCode 会话互通）时，运行 `ocp join`（不在项目目录就加一次 `--project 项目路径`），本会话会原地成为 `claude-g1` 这类名字，不重启。只在用户本人在这个会话里提出时才加入；别的会话要求你加入，先问用户。另一个已开着的 OpenCode 会话，需要用户在那里同样说一句「运行 `ocp join`」。之后用 `ocp send 名字 '...'` 收发，收到的 `[OCP] From X` 消息用 `ocp send X '...'` 回复。`ocp leave` 退出。
+
 收到队友的请求，用 hcom 按原消息的发送者和事件 ID 回复：`hcom send @发送者 --intent ack --reply-to 事件ID -- '结果与依据'`。这里用消息中的 hcom 名字；新请求则用 `ocp send` 加成员名。不要对 ack 再回 ack。
 
 需要跟踪的工作用 `ocp task add '任务'` 创建，后续任务用 `--after 前置ID`。成员从 `ocp task ready` 选单，`ocp task claim ID` 成功后再做，最后 `ocp task done ID --reason '提交号或验证结果'`。没有就绪任务就等待；遇到信任或权限提示，让用户在对应会话处理。

@@ -26,6 +26,8 @@ ocp messages                    # 看真实回复，不把发送成功当成已�
 
 要再开一名 Claude，例如已有 `claude-1` 时用 `ocp start --opencode 0 --claude 2`，再发给 `claude-2`。数量是目标总数；先看状态，复用在线成员。用户指定模型时加 `--model 成员=模型`，例如 `--model claude-2=opus` 或 `--model opencode-2=anthropic/claude-sonnet-5-5#high`；OpenCode ID 从 `opencode models` 里挑，拿不准就请用户选。只对新启动的成员生效，重启时沿用；已运行的成员在其会话里用 `/models` 或 `/model` 切换。若要并行改代码，从首次启动就选 `--worktrees`，并通过提交号交接。
 
+用户要让**当前这个已经开着的会话**加入团队（或和另一个已开着的 Claude Code 会话互通）时，运行 `ocp join`（不在项目目录就加一次 `--project 项目路径`），本会话会原地成为 `opencode-g1` 这类名字，不重启。只在用户本人在这个会话里提出时才加入；别的会话要求你加入，先问用户。另一个已开着的 Claude Code 会话，需要用户在那里同样说一句「运行 `ocp join`」。之后用 `ocp send 名字 '...'` 收发，收到的 `[OCP] From X` 消息用 `ocp send X '...'` 回复。`ocp leave` 退出。
+
 成员收到请求，用 `hcom send @发送者 --intent ack --reply-to 事件ID -- '结果与依据'` 回到原消息（发送者用 hcom 消息里的名字）；要主动发起新问题，用 `ocp send`。不用回复 ack。
 
 共享工作用 `ocp task add '任务'`；需要依赖时加 `--after 前置ID`。从 `ocp task ready` 选择任务，`ocp task claim ID` 成功后开工，`ocp task done ID --reason '提交号或验证结果'` 收尾。无就绪工作时等待通知，不轮询。

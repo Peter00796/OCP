@@ -13,11 +13,14 @@ import subprocess
 import sys
 import time
 
+import ocp_guests
+
 
 TEAM_RULES = (
     "You are equal peers, with no lead. Use `ocp status` for names and `ocp send MEMBER TEXT` "
     "to request work directly. Reply via hcom with --intent ack --reply-to EVENT_ID; "
-    "never reply to an ack. On startup, check `ocp task list` for unfinished work assigned "
+    "never reply to an ack. Teammates named like claude-g1 joined from existing sessions and "
+    "can only be reached with `ocp send`. On startup, check `ocp task list` for unfinished work assigned "
     "to your member name; verify existing progress before resuming. Use `ocp task ready` on "
     "startup, after completing work, or when notified of new work. "
     "Claim a ready task with `ocp task claim ID` before working. If another peer claimed it, "
@@ -128,6 +131,13 @@ def team_lock(state):
 def member_name(value):
     if not re.fullmatch(r"(claude|opencode)-[1-9][0-9]*", value):
         raise argparse.ArgumentTypeError("expected a member name, e.g. claude-1 or opencode-2")
+    return value
+
+
+def peer_name(value):
+    # Members, or guests that joined from an existing session (claude-g1, opencode-g2).
+    if not re.fullmatch(r"(claude|opencode)-g?[1-9][0-9]*", value):
+        raise argparse.ArgumentTypeError("expected a teammate name, e.g. claude-1 or opencode-g1")
     return value
 
 
@@ -245,11 +255,14 @@ def status(args):
                             capture_output=True, text=True)
     names = sorted(s.removeprefix(session_prefix()) for s in result.stdout.splitlines()
                    if s.startswith(session_prefix()))
-    print("Terminals:", ", ".join(names) if names else "none", flush=True)
+    print("Terminals:", ", ".join(names) if names else "none")
+    print(ocp_guests.status_line(), flush=True)
     return subprocess.run(["hcom", "list"]).returncode
 
 
 def attach(args):
+    if ocp_guests.GUEST.fullmatch(args.member):
+        raise ValueError(f"{args.member} joined from your own window; switch to that window instead")
     if not running(args.member):
         raise ValueError(f"No live terminal for {args.member} in this project")
     command = "switch-client" if os.environ.get("TMUX") else "attach-session"
@@ -260,7 +273,48 @@ def messages(args):
     cmd = ["hcom", "events", "--type", "message", "--last", "20"]
     if args.follow:
         cmd.append("--follow")
+    else:
+        delivered = ocp_guests.recent_messages()
+        if delivered:
+            print("Delivered to guests:", *delivered, sep="\n")
+        sys.stdout.flush()
     return subprocess.run(cmd).returncode
+
+
+def session_index(session):
+    # Lets a joined session keep using its team without repeating --project.
+    tool, session_id = session
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", session_id):
+        return None
+    base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    return base.expanduser().resolve() / "ocp" / "sessions" / f"{tool}-{session_id}"
+
+
+def joined_project():
+    try:
+        session = ocp_guests.current_session()
+    except ValueError:
+        return None
+    path = session and session_index(session)
+    return Path(path.read_text()) if path and path.exists() else None
+
+
+def join(args):
+    ocp_guests.join(args)
+    path = session_index(ocp_guests.current_session())
+    if path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(os.environ["OCP_PROJECT"])
+    return 0
+
+
+def leave(args):
+    guest = ocp_guests.find(args.name) if args.name else ocp_guests.me()
+    ocp_guests.leave(args)
+    path = session_index((guest["tool"], guest["session"]))
+    if path:
+        path.unlink(missing_ok=True)
+    return 0
 
 
 def parser():
@@ -281,10 +335,15 @@ def parser():
     sp.set_defaults(handler=start)
     subs.add_parser("status", help="show team terminals and hcom roster").set_defaults(handler=status)
     sp = subs.add_parser("attach", help="open a member's native terminal")
-    sp.add_argument("member", type=member_name)
+    sp.add_argument("member", type=peer_name)
     sp.set_defaults(handler=attach)
+    subs.add_parser("join", help="add the Claude Code or OpenCode session running this command "
+                                 "to the team, without restarting it").set_defaults(handler=join)
+    sp = subs.add_parser("leave", help="remove a joined session from the team")
+    sp.add_argument("name", nargs="?", type=peer_name, help="guest name (default: this session)")
+    sp.set_defaults(handler=leave)
     sp = subs.add_parser("send", help="send a request to one teammate")
-    sp.add_argument("member", type=member_name)
+    sp.add_argument("member", type=peer_name)
     sp.add_argument("text")
     sp.set_defaults(handler=send)
     sp = subs.add_parser("messages", help="show recent peer messages and operator replies")
@@ -299,13 +358,17 @@ def main():
     try:
         original = os.environ.get("OCP_PROJECT")
         args.cwd = (args.project or Path.cwd()).resolve(strict=True)
-        project = project_root(args.project or original or args.cwd)
-        if original and not args.project and project_root(args.cwd) != project:
+        joined = None if args.project or original else joined_project()
+        project = project_root(args.project or original or joined or args.cwd)
+        if (original or joined) and not args.project and project_root(args.cwd) != project:
             args.cwd = project
         if original and Path(original) != project:
             os.environ.pop("OCP_MEMBER", None)
         os.environ["OCP_PROJECT"] = str(project)
         os.environ["HCOM_DIR"] = str(state_dir(project) / "hcom")
+        if args.command == "task" and args.actor is None:
+            guest = ocp_guests.me()
+            args.actor = guest["name"] if guest else None
         rc = args.handler(args)
         if rc == 0 and getattr(args, "task_action", None) in ("add", "done"):
             from ocp_messages import notify_board

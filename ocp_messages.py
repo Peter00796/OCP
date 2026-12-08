@@ -96,28 +96,67 @@ def _sender_flags(sender):
     return ["--name", sender] if sender else ["-b"]
 
 
+def _has_identity():
+    return any(os.environ.get(key) for key in ("OCP_MEMBER", "HCOM_PROCESS_ID", *SESSION_KEYS.values()))
+
+
+def _member_tag(peers, base):
+    return next(peer["tag"] for peer in peers if peer["base_name"] == base) if base else None
+
+
 def send(args):
+    import ocp_guests as guests
+
+    caller = guests.me()
+    if guests.GUEST.fullmatch(args.member):
+        target = guests.find(args.member)
+        if not target:
+            raise ValueError(f"{args.member} has not joined this project's team")
+        if caller:
+            sender = caller["name"]
+        elif _has_identity():
+            peers = _live_peers()
+            sender = _member_tag(peers, peer_sender(peers))
+        else:
+            sender = None
+        guests.deliver(target, sender, args.text)
+        print(f"Delivered to {args.member}'s session")
+        return 0
     peers = _live_peers()
     recipient = _one_member(peers, args.member)["base_name"]
-    sender = peer_sender(peers)
-    return subprocess.run(["hcom", "send", "@" + recipient, *_sender_flags(sender),
-                           "--intent", "request", "--", args.text]).returncode
+    text = args.text
+    if caller:
+        # hcom cannot address a guest, so tell the member how to answer.
+        flags = ["--from", caller["name"]]
+        text += f"\n\n(From OCP guest {caller['name']}; reply with `ocp send {caller['name']} '...'`, not hcom.)"
+    else:
+        flags = _sender_flags(peer_sender(peers))
+    return subprocess.run(["hcom", "send", "@" + recipient, *flags,
+                           "--intent", "request", "--", text]).returncode
 
 
 def notify_board():
     """Best effort: a notification failure must never turn a saved task into a failed command."""
+    import ocp_guests as guests
+
+    label = None
     try:
+        caller = guests.me()
+        label = caller["name"] if caller else None
         directory = os.environ.get("HCOM_DIR")
-        if not directory or not Path(directory).is_dir():
-            return
-        peers = _live_peers(timeout=5)
-        if not peers:
-            return
-        sender = peer_sender(peers)
-        targets = sorted({"@" + peer["base_name"] for peer in peers if peer["base_name"] != sender})
-        if targets:
-            subprocess.run(["hcom", "send", *targets, *_sender_flags(sender), "--intent", "inform",
-                            "--quiet", "--", BOARD_MESSAGE], check=True, timeout=5,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        peers = _live_peers(timeout=5) if directory and Path(directory).is_dir() else []
+        if peers:
+            if caller:
+                sender, flags = None, ["--from", caller["name"]]
+            else:
+                sender = peer_sender(peers)
+                flags = _sender_flags(sender)
+                label = _member_tag(peers, sender)
+            targets = sorted({"@" + peer["base_name"] for peer in peers if peer["base_name"] != sender})
+            if targets:
+                subprocess.run(["hcom", "send", *targets, *flags, "--intent", "inform",
+                                "--quiet", "--", BOARD_MESSAGE], check=True, timeout=5,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         print(f"Task saved; live team notification not delivered: {exc}", file=sys.stderr)
+    guests.notify(label, BOARD_MESSAGE)
