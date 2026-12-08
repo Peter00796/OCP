@@ -10,6 +10,8 @@ import sys
 
 BOARD_MESSAGE = ("Task board changed; check `ocp task ready`. "
                  "Claim available work, otherwise stay idle. No reply needed.")
+NO_POLLING = ("Any reply will arrive in your session automatically and wake you, "
+              "so end your turn now instead of sleeping or polling for it.")
 SESSION_KEYS = {"claude": "CLAUDE_CODE_SESSION_ID", "opencode": "OPENCODE_SESSION_ID"}
 
 
@@ -120,7 +122,7 @@ def send(args):
         else:
             sender = None
         guests.deliver(target, sender, args.text)
-        print(f"Delivered to {args.member}'s session")
+        print(f"Delivered to {args.member}'s session. {NO_POLLING}")
         return 0
     peers = _live_peers()
     recipient = _one_member(peers, args.member)["base_name"]
@@ -131,8 +133,10 @@ def send(args):
         text += f"\n\n(From OCP guest {caller['name']}; reply with `ocp send {caller['name']} '...'`, not hcom.)"
     else:
         flags = _sender_flags(peer_sender(peers))
-    return subprocess.run(["hcom", "send", "@" + recipient, *flags,
-                           "--intent", "request", "--", text]).returncode
+    result = subprocess.run(["hcom", "send", "@" + recipient, *flags, "--intent", "request", "--", text])
+    if result.returncode == 0 and (caller or _has_identity()):
+        print(NO_POLLING)
+    return result.returncode
 
 
 def notify_board():

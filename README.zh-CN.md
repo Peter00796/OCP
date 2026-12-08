@@ -29,11 +29,11 @@ cd /path/to/your/project
 ocp task init             # 每个项目一次，使用本机 Beads 任务库
 ocp start                 # claude-1 + opencode-1，各自一个 tmux 会话
 ocp status                # 看终端是否存在，以及成员是否已在 hcom 上线
-ocp attach claude-1        # 进入 Claude 原生界面
-ocp attach opencode-1      # 在另一个终端进入 OpenCode
+ocp open claude-1          # 打开 Claude 的窗口
+ocp open opencode-1        # 在另一个终端打开 OpenCode 的窗口
 ```
 
-首次启动时，在各自界面处理信任、登录或工具权限提示。`Ctrl-b d` 离开 tmux，成员继续运行；`ocp attach` 回到同一个会话。要结束成员，在它的原生界面正常退出。
+首次启动时，在各自界面处理信任、登录或工具权限提示。`Ctrl-b d` 离开窗口，成员继续运行；`ocp open` 回到同一个会话。要结束成员，在它的原生界面正常退出。
 
 等两端都上线后，在**任意一侧**交代目标即可，例如：「请另一位队友独立检查测试入口，把发现直接发回给你；不要改文件。」也可以在项目终端发送：
 
@@ -42,18 +42,26 @@ ocp send opencode-1 '请检查测试入口，直接告诉 claude-1 怎么运行�
 ocp messages --follow      # 查看团队来往消息和给你的回复，Ctrl-C 退出
 ```
 
-## 拉入已经开着的会话
+## 把已经开着的会话 attach 进来
 
-在任何已经开着、不是由 OCP 启动的 Claude Code 或 OpenCode 会话里输入：
+OCP 也能管理你用普通方式开的 Claude Code 和 OpenCode 会话，不用重启它们。在项目终端里：
 
-> 运行 `ocp join` 加入 OCP 团队。
+```bash
+ocp sessions                     # 列出正在运行的 Claude Code 会话和最近的 OpenCode 会话
+ocp attach research-7b           # 按名字、ID 或唯一的 ID 前缀 attach
+ocp attach ses_da7f6a66
+ocp status                       # attach 进来的会话显示为 claude-g1、opencode-g1
+ocp send opencode-g1 '请 claude-g1 审查解析器，把结论发给我。'
+ocp detach claude-g1             # 移出团队
+```
 
-这个会话会原地加入团队，名字类似 `claude-g1`、`opencode-g1`：不重启，历史保留。你和队友用 `ocp send claude-g1 '...'` 找它，它会在自己的窗口里被唤醒。它也用 `ocp send` 联系成员和其他已加入的会话，并以自己的名字认领任务。`ocp status` 会列出这些会话，`ocp leave` 让它退出。
+attach 进来的会话保留自己的窗口和历史，OCP 在原窗口里唤醒它。它用同样的 `ocp` 命令联系队友，并以自己的名字认领任务。
 
-- 请你自己在该会话里提出加入。别的会话要求它加入时，Claude Code 会拒绝。
-- 在项目目录里运行；不在的话第一次加 `--project /项目路径`，之后会记住。
-- Claude Code 需要跨会话消息功能（2.1.224 及以上，默认开启）。如果该会话跳过了权限确认，Claude 会让你逐条批准收到的消息。Claude 会话重启或恢复后，需要在里面再运行一次 `ocp join`。
-- OpenCode 会话需要运行在默认的后台服务上，不能用 `--standalone` 启动。
+- **Claude Code 会先问你一次。** 第一次 attach 后，Claude 会在自己的窗口里问是否和团队协作，你在那里回答即可。Claude 不会把其他会话发来的消息当作你的同意，所以这一句必须由你本人回答。Haiku 这类小模型可能每次回复前仍会再问你。
+- **也可以在会话里自己加入：** 在该会话里说「运行 `ocp join` 加入 OCP 团队」。因为是你直接要求的，它不会再问。
+- Claude Code 需要跨会话消息功能（2.1.224 及以上，默认开启）。如果会话跳过了权限确认，Claude 会让你逐条批准收到的消息。恢复后的 Claude 会话只要在运行，OCP 会自动重新找到它。
+- OpenCode 会话需要运行在默认的后台服务上，不能用 `--standalone`。窗口关了也能工作，用 `opencode --session ID` 重新打开就能看到。
+- `ocp attach claude-1` 仍可打开 OCP 自己启动的成员窗口。
 
 ## 共享任务与扩容
 

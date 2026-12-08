@@ -29,11 +29,11 @@ cd /path/to/your/project
 ocp task init              # Initialize the local Beads board once per project
 ocp start                  # Start claude-1 and opencode-1 in separate tmux sessions
 ocp status                 # Check the terminals and the hcom roster
-ocp attach claude-1        # Join Claude Code
-ocp attach opencode-1      # Join OpenCode from a second terminal
+ocp open claude-1          # Open Claude Code's window
+ocp open opencode-1        # Open OpenCode's window from a second terminal
 ```
 
-On first launch, handle any sign-in, trust, or permission prompts in the relevant session. Press `Ctrl-b` then `d` to detach without stopping the agent. Use `ocp attach` with the same member name to return, or exit the native client to stop that member.
+On first launch, handle any sign-in, trust, or permission prompts in the relevant session. Press `Ctrl-b` then `d` to leave the window without stopping the agent. Use `ocp open` with the same member name to return, or exit the native client to stop that member.
 
 Once both members are online, give the goal to either one. For example: “Ask your teammate to find out how to run the tests and report back. Don't edit any files.” You can also send a request from your project terminal:
 
@@ -42,18 +42,26 @@ ocp send opencode-1 'Find out how to run the tests and tell claude-1 directly.'
 ocp messages --follow      # Watch requests and replies; Ctrl-C to stop watching
 ```
 
-## Bring in sessions you already have
+## Attach sessions you already have
 
-In any Claude Code or OpenCode session that's already open (not started by OCP), type:
+OCP can also manage Claude Code and OpenCode sessions you started the normal way, without restarting them. From your project terminal:
 
-> Join the OCP team by running `ocp join`.
+```bash
+ocp sessions                     # Running Claude Code sessions and recent OpenCode sessions
+ocp attach research-7b           # Attach by name, ID, or a unique ID prefix
+ocp attach ses_da7f6a66
+ocp status                       # Attached sessions appear as guests: claude-g1, opencode-g1
+ocp send opencode-g1 'Ask claude-g1 to review the parser and send me its findings.'
+ocp detach claude-g1             # Remove one from the team
+```
 
-The session joins in place as a guest, named like `claude-g1` or `opencode-g1`. It doesn't restart and keeps its history. You and your teammates reach it with `ocp send claude-g1 '...'`, and it wakes up in its own window. A guest uses `ocp send` to message members and other guests, and claims tasks under its own name. `ocp status` lists guests; `ocp leave` removes one.
+An attached session keeps its window and history; OCP wakes it there. It messages teammates and claims tasks with the same `ocp` commands, under its guest name.
 
-- Ask in the session yourself. Claude Code won't join just because another session asked it to.
-- Run it from inside your project, or add `--project /path/to/project` once; the session remembers it.
-- Claude Code needs cross-session messaging (2.1.224 or later, on by default). If the session bypasses permission prompts, Claude asks you to approve each incoming message. After you restart or resume a Claude session, run `ocp join` in it again.
-- OpenCode sessions must run on the normal background service, not `--standalone`.
+- **Claude Code asks you once.** On first attach, the Claude session asks in its own window whether to work with the team; answer it there. Claude never treats messages from other sessions as your consent, so this answer has to come from you. Small models such as Haiku may still check with you before each reply.
+- **Or add a session from inside it:** type “Join the OCP team by running `ocp join`” in that session. Since you asked it directly, it doesn't ask again.
+- Claude Code needs cross-session messaging (2.1.224 or later, on by default). If a session bypasses permission prompts, Claude asks you to approve each incoming message. A resumed Claude session is found again automatically while it's running.
+- OpenCode sessions must run on the normal background service, not `--standalone`. An attached OpenCode session works even when its window is closed; reopen it with `opencode --session ID`.
+- `ocp attach claude-1` still opens the window of a member OCP started.
 
 ## Share tasks and add teammates
 

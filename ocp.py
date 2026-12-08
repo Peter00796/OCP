@@ -18,7 +18,7 @@ import ocp_guests
 
 TEAM_RULES = (
     "You are equal peers, with no lead. Use `ocp status` for names and `ocp send MEMBER TEXT` "
-    "to request work directly. Reply via hcom with --intent ack --reply-to EVENT_ID; "
+    "to request work directly; after sending, end your turn, since replies wake you. Reply via hcom with --intent ack --reply-to EVENT_ID; "
     "never reply to an ack. Teammates named like claude-g1 joined from existing sessions and "
     "can only be reached with `ocp send`. On startup, check `ocp task list` for unfinished work assigned "
     "to your member name; verify existing progress before resuming. Use `ocp task ready` on "
@@ -256,13 +256,22 @@ def status(args):
     names = sorted(s.removeprefix(session_prefix()) for s in result.stdout.splitlines()
                    if s.startswith(session_prefix()))
     print("Terminals:", ", ".join(names) if names else "none")
-    print(ocp_guests.status_line(), flush=True)
-    return subprocess.run(["hcom", "list"]).returncode
+    print(ocp_guests.status_line())
+    guest = ocp_guests.me()
+    roster = subprocess.run(["hcom", "list"], capture_output=True, text=True)
+    lines = roster.stdout.splitlines()
+    if guest:
+        # hcom only knows the members OCP started; it calls everyone else "not participating".
+        print(f"You: {guest['name']} (attached session)")
+        lines = [line for line in lines if not line.startswith("Your name:")]
+    print("\n".join(lines), file=sys.stdout, flush=True)
+    sys.stderr.write(roster.stderr)
+    return roster.returncode
 
 
-def attach(args):
+def open_member(args):
     if ocp_guests.GUEST.fullmatch(args.member):
-        raise ValueError(f"{args.member} joined from your own window; switch to that window instead")
+        raise ValueError(f"{args.member} is a session you started yourself; switch to its window instead")
     if not running(args.member):
         raise ValueError(f"No live terminal for {args.member} in this project")
     command = "switch-client" if os.environ.get("TMUX") else "attach-session"
@@ -299,12 +308,42 @@ def joined_project():
     return Path(path.read_text()) if path and path.exists() else None
 
 
-def join(args):
-    ocp_guests.join(args)
-    path = session_index(ocp_guests.current_session())
+def remember_project(session):
+    path = session_index(session)
     if path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(os.environ["OCP_PROJECT"])
+
+
+def join(args):
+    ocp_guests.join(args)
+    remember_project(ocp_guests.current_session())
+    return 0
+
+
+def attach_session(args):
+    name = ocp_guests.attach(args.target)
+    guest = ocp_guests.find(name)
+    remember_project((guest["tool"], guest["session"]))
+    print(f"Attached {args.target} as {name}. Reach it with: ocp send {name} '...'")
+    return 0
+
+
+def attach(args):
+    # `ocp attach claude-1` still opens an OCP-started member, as before.
+    if re.fullmatch(r"(claude|opencode)-[1-9][0-9]*", args.target):
+        return open_member(argparse.Namespace(member=args.target))
+    return attach_session(args)
+
+
+def sessions(args):
+    members = set()
+    try:
+        roster = subprocess.run(["hcom", "list", "--json"], capture_output=True, text=True, timeout=10)
+        members = {row.get("session_id") for row in json.loads(roster.stdout or "[]")}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass  # no team members started yet
+    print(ocp_guests.listing(members))
     return 0
 
 
@@ -334,14 +373,21 @@ def parser():
                          "(repeatable, e.g. opencode-2=openai/gpt-6.1-sol#high)")
     sp.set_defaults(handler=start)
     subs.add_parser("status", help="show team terminals and hcom roster").set_defaults(handler=status)
-    sp = subs.add_parser("attach", help="open a member's native terminal")
+    sp = subs.add_parser("open", help="open the terminal of a member OCP started")
     sp.add_argument("member", type=peer_name)
+    sp.set_defaults(handler=open_member)
+    subs.add_parser("sessions", help="list running Claude Code and recent OpenCode sessions "
+                                     "you can attach").set_defaults(handler=sessions)
+    sp = subs.add_parser("attach", help="add a normally started session to the team, without "
+                                        "restarting it (or open a member: ocp attach claude-1)")
+    sp.add_argument("target", help="session ID, unique ID prefix, or exact session name")
     sp.set_defaults(handler=attach)
     subs.add_parser("join", help="add the Claude Code or OpenCode session running this command "
                                  "to the team, without restarting it").set_defaults(handler=join)
-    sp = subs.add_parser("leave", help="remove a joined session from the team")
-    sp.add_argument("name", nargs="?", type=peer_name, help="guest name (default: this session)")
-    sp.set_defaults(handler=leave)
+    for command in ("detach", "leave"):
+        sp = subs.add_parser(command, help="remove an attached session from the team")
+        sp.add_argument("name", nargs="?", type=peer_name, help="guest name (default: this session)")
+        sp.set_defaults(handler=leave)
     sp = subs.add_parser("send", help="send a request to one teammate")
     sp.add_argument("member", type=peer_name)
     sp.add_argument("text")

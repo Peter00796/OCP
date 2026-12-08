@@ -96,6 +96,8 @@ class GuestTests(unittest.TestCase):
         self.assertEqual(guests.find("claude-g1")["socket"], str(self.base / "b.sock"))
         self.assertEqual(self.join(**claude_env("uuid-b", self.base / "a.sock")), "claude-g2")
         self.assertEqual(messages.send(SimpleNamespace(member="claude-g2", text="literal $(whoami)")), 0)
+        # The sender reads this right after sending; it should end its turn, not poll.
+        self.assertIn("arrive in your session automatically", self.stdout.getvalue())
         frame = inbox.wait(1)[0]
         self.assertEqual((frame["type"], frame["message"]["role"]), ("user", "user"))
         self.assertIn("literal $(whoami)", frame["message"]["content"])
@@ -160,7 +162,8 @@ class GuestTests(unittest.TestCase):
         self.join(**claude_env("uuid-a", self.base / "a.sock"))
         inbox.close()
         (self.base / "a.sock").unlink()
-        with self.assertRaisesRegex(ValueError, "offline.*ocp join"):
+        with patch("ocp_guests._claude_sessions", return_value=[]), \
+                self.assertRaisesRegex(ValueError, "offline"):
             messages.send(SimpleNamespace(member="claude-g1", text="hello"))
 
     def test_board_changes_reach_guests_but_not_the_one_who_made_them(self):
@@ -194,7 +197,129 @@ class GuestTests(unittest.TestCase):
     def test_guest_names_are_valid_send_targets_but_not_attach_targets(self):
         self.assertEqual(ocp.parser().parse_args(["send", "claude-g1", "hi"]).member, "claude-g1")
         with self.assertRaises(ValueError):
-            ocp.attach(SimpleNamespace(member="claude-g1"))
+            ocp.open_member(SimpleNamespace(member="claude-g1"))
+
+
+class ManagerAttachTests(GuestTests.__base__):
+    """The OCP terminal attaches sessions that were started normally, without typing into them."""
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="ocpm", dir="/tmp"))
+        self.addCleanup(shutil.rmtree, self.base, True)
+        env = patch.dict(os.environ, {"PATH": os.environ["PATH"], "OCP_PROJECT": str(self.base),
+                                      "HCOM_DIR": str(self.base / "hcom"),
+                                      "XDG_STATE_HOME": str(self.base / "state")}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        self.inboxes = {}
+        self.claude = [
+            {"kind": "interactive", "pid": 101, "sessionId": "aaaa1111-0000", "name": "Rleap",
+             "status": "idle", "cwd": "/work/rleap"},
+            {"kind": "interactive", "pid": 102, "sessionId": "aaaa2222-0000", "name": "lab",
+             "status": "busy", "cwd": "/work/lab"},
+            {"kind": "background", "sessionId": "bbbb0000-0000", "name": "finished"},
+        ]
+        self.opencode = [{"id": "ses_alpha111", "title": "Review", "parentID": None,
+                          "location": {"directory": "/work/rleap"}, "time": {"updated": 1}},
+                         {"id": "ses_child", "title": "subagent", "parentID": "ses_alpha111",
+                          "location": {"directory": "/work/rleap"}, "time": {"updated": 1}}]
+        self.calls = []
+        # Both modules share subprocess.run, so one fake answers hcom, claude, lsof and opencode.
+        runner = patch("subprocess.run", side_effect=self.native)
+        runner.start()
+        self.addCleanup(runner.stop)
+        quiet = patch("sys.stdout", new_callable=io.StringIO)
+        self.stdout = quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def native(self, argv, **kwargs):
+        self.calls.append(argv)
+        if argv[0] == "hcom":
+            return subprocess.CompletedProcess(argv, 0, "[]", "")
+        if argv[:3] == ["claude", "agents", "--json"]:
+            return subprocess.CompletedProcess(argv, 0, json.dumps(self.claude), "")
+        if argv[0] == "lsof":
+            pid = int(argv[argv.index("-p") + 1])
+            path = self.inboxes.get(pid)
+            return subprocess.CompletedProcess(argv, 0, f"p{pid}\nf9\nn{path}\n" if path else "", "")
+        if "session.list" in argv:
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"data": self.opencode}), "")
+        if "session.get" in argv:
+            sid = argv[argv.index("--param") + 1].partition("=")[2]
+            found = [row for row in self.opencode if row["id"] == sid]
+            return subprocess.CompletedProcess(argv, 0 if found else 1,
+                                               json.dumps({"data": found[0]}) if found else "", "")
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"data": {"id": "msg_1"}}), "")
+
+    def claude_inbox(self, pid, name):
+        # Claude Code binds its inbox under a cc-socks directory.
+        path = self.base / "cc-socks" / name
+        path.parent.mkdir(exist_ok=True)
+        inbox = Inbox(path)
+        self.addCleanup(inbox.close)
+        self.inboxes[pid] = str(path)
+        return inbox
+
+    def test_running_claude_session_is_attached_by_name_and_woken(self):
+        inbox = self.claude_inbox(101, "a.sock")
+        self.assertEqual(guests.attach("Rleap"), "claude-g1")
+        self.assertEqual(guests.attach("aaaa1111"), "claude-g1")  # id prefix, same session
+        messages.send(SimpleNamespace(member="claude-g1", text="please review"))
+        notice, request = (line["message"]["content"] for line in inbox.wait(2))
+        # One notice on first attach; Claude only acts for teammates once its user agrees.
+        self.assertIn("claude-g1", notice)
+        self.assertIn("ask your user", notice)
+        self.assertIn("please review", request)
+        self.assertEqual(len(inbox.lines), 2)
+
+    def test_opencode_session_is_attached_by_id_prefix(self):
+        self.assertEqual(guests.attach("ses_alpha"), "opencode-g1")
+        notice = json.loads(self.calls[-1][self.calls[-1].index("--data") + 1])
+        self.assertFalse(notice["resume"])  # learns its name without starting a turn
+        self.assertIn("opencode-g1", notice["text"])
+        messages.send(SimpleNamespace(member="opencode-g1", text="run the tests"))
+        self.assertIn("sessionID=ses_alpha111", self.calls[-1])
+        self.assertTrue(json.loads(self.calls[-1][self.calls[-1].index("--data") + 1])["resume"])
+
+    def test_unknown_ambiguous_and_finished_sessions_are_refused(self):
+        for ident, error in (("nothing", "No running"), ("aaaa", "matches 2"),
+                             ("finished", "No running"), ("ses_child", "No running")):
+            with self.subTest(ident=ident), self.assertRaisesRegex(ValueError, error):
+                guests.attach(ident)
+
+    def test_restarted_claude_session_is_found_again(self):
+        self.claude_inbox(101, "a.sock")
+        guests.attach("Rleap")
+        self.inboxes.pop(101)
+        (self.base / "cc-socks" / "a.sock").unlink()
+        self.claude[0]["pid"] = 303  # resumed under a new process
+        inbox = self.claude_inbox(303, "b.sock")
+        messages.send(SimpleNamespace(member="claude-g1", text="still there?"))
+        self.assertIn("still there?", inbox.wait(1)[-1]["message"]["content"])
+        self.assertEqual(guests.find("claude-g1")["socket"], str(self.base / "cc-socks" / "b.sock"))
+
+    def test_attached_session_uses_the_team_from_its_own_shell(self):
+        self.claude_inbox(101, "a.sock")
+        ocp.attach_session(SimpleNamespace(target="Rleap"))
+        with patch.dict(os.environ, CLAUDE_CODE_SESSION_ID="aaaa1111-0000", OCP_PROJECT=""):
+            self.assertEqual(ocp.joined_project(), self.base)
+            self.assertEqual(guests.me()["name"], "claude-g1")
+
+    def test_listing_shows_attachable_sessions_and_marks_attached_ones(self):
+        self.claude_inbox(101, "a.sock")
+        guests.attach("Rleap")
+        listing = guests.listing(members=set())
+        self.assertIn("Rleap", listing)
+        self.assertIn("claude-g1", listing)
+        self.assertIn("ses_alpha111", listing)
+        self.assertNotIn("ses_child", listing)
+        self.assertNotIn("finished", listing)
+        self.assertNotIn("lab", guests.listing(members={"aaaa2222-0000"}))
+
+    def test_open_window_command_and_old_attach_spelling(self):
+        args = ocp.parser().parse_args(["open", "claude-1"])
+        self.assertEqual(args.member, "claude-1")
+        self.assertIs(ocp.parser().parse_args(["attach", "claude-1"]).handler, ocp.attach)
 
 
 if __name__ == "__main__":
