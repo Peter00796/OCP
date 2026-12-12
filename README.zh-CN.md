@@ -59,6 +59,7 @@ attach 进来的会话保留自己的窗口和历史，OCP 在原窗口里唤醒
 
 - **Claude Code 会先问你一次。** 第一次 attach 后，Claude 会在自己的窗口里问是否和团队协作，你在那里回答即可。Claude 不会把其他会话发来的消息当作你的同意，所以这一句必须由你本人回答。Haiku 这类小模型可能每次回复前仍会再问你。
 - **也可以在会话里自己加入：** 在该会话里说「运行 `ocp join` 加入 OCP 团队」。因为是你直接要求的，它不会再问。
+- **也可以让它直接开队友：** 对已有的会话说，例如「用 ocp 开一个 OpenCode 队友，模型用 `anthropic/claude-sonnet-5-5`，让它审查我的分支」。它会运行 `ocp start --claude 0 --opencode 1 --model opencode-1=...`，自己加入团队，队友回复时在原窗口被唤醒。
 - Claude Code 需要跨会话消息功能（2.1.224 及以上，默认开启）。如果会话跳过了权限确认，Claude 会让你逐条批准收到的消息。恢复后的 Claude 会话只要在运行，OCP 会自动重新找到它。
 - OpenCode 会话需要运行在默认的后台服务上，不能用 `--standalone`。窗口关了也能工作，用 `opencode --session ID` 重新打开就能看到。
 - `ocp attach claude-1` 仍可打开 OCP 自己启动的成员窗口。

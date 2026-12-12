@@ -194,6 +194,23 @@ class GuestTests(unittest.TestCase):
             ocp.leave(SimpleNamespace(name=None))
             self.assertIsNone(ocp.joined_project())
 
+    def test_normal_session_that_starts_or_messages_teammates_joins_itself(self):
+        self.inbox("a.sock")
+        env = {**claude_env("uuid-a", self.base / "a.sock"), "XDG_STATE_HOME": str(self.base / "state")}
+        with patch.dict(os.environ, env):
+            ocp.ensure_joined()
+            self.assertEqual(guests.me()["name"], "claude-g1")
+            ocp.ensure_joined()  # already joined: nothing changes
+            self.assertEqual([g["name"] for g in guests._records()], ["claude-g1"])
+            self.assertEqual(ocp.joined_project(), self.base)
+        with patch.dict(os.environ, {**claude_env("uuid-m", self.base / "a.sock"), "OCP_MEMBER": "claude-1"}):
+            ocp.ensure_joined()  # members started by OCP are reached through hcom
+        with patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "uuid-x"}), \
+                patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            ocp.ensure_joined()  # no inbox: warn, don't block the command
+            self.assertIn("replies", stderr.getvalue())
+        self.assertEqual([g["name"] for g in guests._records()], ["claude-g1"])
+
     def test_guest_names_are_valid_send_targets_but_not_attach_targets(self):
         self.assertEqual(ocp.parser().parse_args(["send", "claude-g1", "hi"]).member, "claude-g1")
         with self.assertRaises(ValueError):

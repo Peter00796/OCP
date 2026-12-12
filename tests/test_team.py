@@ -121,6 +121,13 @@ class ModelTests(unittest.TestCase):
             ocp.launch("opencode-2", self.state, "openai/gpt-6.1-sol#high")
             command = run.call_args.args[0]
             self.assertEqual(command[-2:], ["--model", "openai/gpt-6.1-sol#high"])
+            # A member started from inside a Claude Code or OpenCode session must not
+            # inherit that session's identity (or Claude Code's nested-launch guard).
+            hcom = command.index("/bin/hcom")
+            for name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_MESSAGING_SOCKET",
+                         "OPENCODE_SESSION_ID"):
+                self.assertIn(name, command[:hcom])
+            self.assertEqual(command[command.index("env"):][:2], ["env", "-u"])
 
 
 if __name__ == "__main__":

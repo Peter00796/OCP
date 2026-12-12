@@ -31,6 +31,13 @@ TEAM_RULES = (
 )
 
 
+INHERITED_IDENTITY = (
+    "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_SESSION_ATTENDED",
+    "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+    "OPENCODE", "OPENCODE_SESSION_ID", "OPENCODE_CLIENT", "OPENCODE_TERMINAL",
+)
+
+
 def git(path, *args):
     return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True)
 
@@ -208,9 +215,12 @@ def launch(member, directory, model=None):
         # hcom passes this to Claude Code; for OpenCode it switches the session
         # to the model before the member's first turn.
         cmd += ["--model", model]
+    # If this command runs inside a Claude Code or OpenCode session and tmux's server starts
+    # now, the server copies that session's identity, which the member must not inherit.
+    scrub = [arg for name in INHERITED_IDENTITY for arg in ("-u", name)]
     result = subprocess.run(["tmux", "new-session", "-d", "-s", session_prefix() + member,
                              "-n", member, "-x", "160", "-y", "45", "-c", str(directory),
-                             *assignments, *cmd])
+                             *assignments, "env", *scrub, *cmd])
     if result.returncode:
         raise ValueError(f"tmux could not start {member} (exit {result.returncode})")
     # tmux returns as soon as it starts the PTY, even if exec immediately fails.
@@ -321,6 +331,20 @@ def join(args):
     return 0
 
 
+def ensure_joined():
+    """A normal session that starts or messages teammates joins, so their replies wake it."""
+    if os.environ.get("OCP_MEMBER") or os.environ.get("HCOM_PROCESS_ID"):
+        return
+    try:
+        session = ocp_guests.current_session()
+        if not session or ocp_guests.me():
+            return
+        join(argparse.Namespace())
+    except (ValueError, OSError) as error:
+        print(f"ocp: this session could not join, so teammates' replies cannot wake it: {error}",
+              file=sys.stderr)
+
+
 def attach_session(args):
     name = ocp_guests.attach(args.target)
     guest = ocp_guests.find(name)
@@ -412,6 +436,8 @@ def main():
             os.environ.pop("OCP_MEMBER", None)
         os.environ["OCP_PROJECT"] = str(project)
         os.environ["HCOM_DIR"] = str(state_dir(project) / "hcom")
+        if args.command in ("start", "send"):
+            ensure_joined()
         if args.command == "task" and args.actor is None:
             guest = ocp_guests.me()
             args.actor = guest["name"] if guest else None

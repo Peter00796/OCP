@@ -13,16 +13,15 @@ description: 在当前项目配置 OCP，让 OpenCode 和 Claude Code 用各自�
 
 ## 找 Claude Code 队友
 
-在目标项目运行：
+在目标项目运行。你自己就是 OpenCode 队友，所以只开 Claude（`--opencode 0`）。你运行 `ocp start` 或 `ocp send` 时，本会话会自动以 `opencode-g1` 这类名字加入团队，Claude 的回复会在本会话唤醒你。
 
 ```sh
-ocp start                       # 首次建队：OpenCode 和 Claude 各一名
+ocp start --opencode 0 --claude 1   # 用户指定模型时加 --model claude-1=opus 等
 ocp status                      # 查终端和 hcom 名单，确认 claude-1 已上线
 ocp send claude-1 '请复核我的测试方案，指出一个还没覆盖的失败条件。'
-ocp messages                    # 看真实回复，不把发送成功当成已完成
 ```
 
-普通 OpenCode 会话可以建队，它的历史不会被移进新成员。若用户要在能被队友唤醒的 OpenCode 会话里工作，给出 `ocp open opencode-1` 让用户在终端打开。无需关闭已有会话。Claude 若停在首次目录信任提示，提示用户进入 `ocp open claude-1` 处理。
+发完就结束这一轮，等回复唤醒你，不要 sleep 或轮询。新成员第一次启动要几十秒才上线，`ocp send` 报找不到时，稍后看 `ocp status` 再发。Claude 第一次在新目录启动会停在目录信任提示，提示用户运行 `ocp open claude-1` 去确认。
 
 要再开一名 Claude，例如已有 `claude-1` 时用 `ocp start --opencode 0 --claude 2`，再发给 `claude-2`。数量是目标总数；先看状态，复用在线成员。用户指定模型时加 `--model 成员=模型`，例如 `--model claude-2=opus` 或 `--model opencode-2=anthropic/claude-sonnet-5-5#high`；OpenCode ID 从 `opencode models` 里挑，拿不准就请用户选。只对新启动的成员生效，重启时沿用；已运行的成员在其会话里用 `/models` 或 `/model` 切换。若要并行改代码，从首次启动就选 `--worktrees`，并通过提交号交接。
 

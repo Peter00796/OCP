@@ -59,6 +59,7 @@ An attached session keeps its window and history; OCP wakes it there. It message
 
 - **Claude Code asks you once.** On first attach, the Claude session asks in its own window whether to work with the team; answer it there. Claude never treats messages from other sessions as your consent, so this answer has to come from you. Small models such as Haiku may still check with you before each reply.
 - **Or add a session from inside it:** type “Join the OCP team by running `ocp join`” in that session. Since you asked it directly, it doesn't ask again.
+- **Or let it start a teammate:** ask a session you already have, e.g. “Use ocp to start an OpenCode teammate with `anthropic/claude-sonnet-5-5` and ask it to review my branch.” It runs `ocp start --claude 0 --opencode 1 --model opencode-1=...`, joins the team on its own, and wakes up when the teammate replies.
 - Claude Code needs cross-session messaging (2.1.224 or later, on by default). If a session bypasses permission prompts, Claude asks you to approve each incoming message. A resumed Claude session is found again automatically while it's running.
 - OpenCode sessions must run on the normal background service, not `--standalone`. An attached OpenCode session works even when its window is closed; reopen it with `opencode --session ID`.
 - `ocp attach claude-1` still opens the window of a member OCP started.
